@@ -6,7 +6,7 @@
   "productName": "Regression Studio",
   "scripts": {
     "start": "electron .",
-    "test": "node --test tests/"
+    "test": "node --test"
   },
   "author": "",
   "license": "MIT",
