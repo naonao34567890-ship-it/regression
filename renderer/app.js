@@ -424,6 +424,9 @@ function moveCell(dr, dc) {
 
 // キーボード操作
 document.addEventListener('keydown', (e) => {
+  const t = e.target;
+  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+  if (!$('#prompt-modal').classList.contains('hidden')) return;
   if (state.editing) return;
   const inGrid = $('#view-data').classList.contains('active');
   if (!inGrid) return;
