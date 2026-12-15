@@ -637,8 +637,12 @@ function showCtxMenu(e, type, idx) {
   menu.classList.remove('hidden');
   menu.style.left = `${e.clientX}px`;
   menu.style.top = `${e.clientY}px`;
-  const close = () => { menu.classList.add('hidden'); document.removeEventListener('mousedown', close); };
-  setTimeout(() => document.addEventListener('mousedown', close), 0);
+  const close = (ev) => {
+    if (ev && ev.target && menu.contains(ev.target)) return;
+    menu.classList.add('hidden');
+    document.removeEventListener('mousedown', close, true);
+  };
+  setTimeout(() => document.addEventListener('mousedown', close, true), 0);
 }
 
 async function renameFeatureFlow(idx) {
@@ -712,7 +716,10 @@ function featureCard(f, compact) {
     enB.className = 'badge';
     enB.textContent = f.enabled ? '解析対象 ON' : '解析対象 OFF';
     enB.classList.add(f.enabled ? 'on' : 'off');
-    enB.addEventListener('click', () => call('toggleFeature', () => window.api.setFeatureConfig({ id: f.id, enabled: !f.enabled })));
+    enB.addEventListener('click', async () => {
+      const r = await call('toggleFeature', () => window.api.setFeatureConfig({ id: f.id, enabled: !f.enabled }));
+      if (r.ok) toast(`'${f.name}' を解析対象${f.enabled ? 'OFF' : 'ON'}にしました`);
+    });
     card.appendChild(enB);
 
     if (f.kind !== 'binary' && !(f.kind === 'derived' && f.derivedBinary)) {
