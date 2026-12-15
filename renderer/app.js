@@ -46,6 +46,34 @@ function confirmBox(title, text) {
   });
 }
 
+function promptBox(title, defaultValue = '') {
+  return new Promise((resolve) => {
+    $('#prompt-title').textContent = title;
+    const input = $('#prompt-input');
+    input.value = defaultValue;
+    const modal = $('#prompt-modal');
+    modal.classList.remove('hidden');
+    input.focus();
+    input.select();
+    const done = (val) => {
+      modal.classList.add('hidden');
+      input.removeEventListener('keydown', onKey);
+      $('#prompt-ok').removeEventListener('click', onOk);
+      $('#prompt-cancel').removeEventListener('click', onCancel);
+      resolve(val);
+    };
+    const onOk = () => done(input.value);
+    const onCancel = () => done(null);
+    const onKey = (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); done(input.value); }
+      if (e.key === 'Escape') done(null);
+    };
+    input.addEventListener('keydown', onKey);
+    $('#prompt-ok').addEventListener('click', onOk);
+    $('#prompt-cancel').addEventListener('click', onCancel);
+  });
+}
+
 function setSaveStatus(kind, text) {
   const el = $('#save-status');
   el.className = 'status-chip';
@@ -103,13 +131,27 @@ $$('.nav-btn').forEach((btn) => {
 });
 
 function renderAll() {
-  renderGrid();
-  renderFeaturePanel();
-  renderFormulaView();
-  renderModelView();
-  renderResultsView();
-  renderPredictView();
+  const fns = [
+    ['grid', renderGrid],
+    ['featurePanel', renderFeaturePanel],
+    ['formulaView', renderFormulaView],
+    ['modelView', renderModelView],
+    ['resultsView', renderResultsView],
+    ['predictView', renderPredictView],
+  ];
+  for (const [name, fn] of fns) {
+    try { fn(); } catch (e) {
+      console.error(`render ${name} failed:`, e);
+      state.editing = false;
+    }
+  }
 }
+
+window.addEventListener('error', (e) => {
+  state.editing = false;
+  try { renderGrid(); } catch { /* noop */ }
+  toast(`エラー: ${e.message}`, true);
+});
 
 // ============ グリッド ============
 function featureRows() { return state.snapshot ? state.snapshot.features : []; }
@@ -189,10 +231,7 @@ function renderGrid() {
       th.appendChild(eb);
     }
     th.title = 'ダブルクリックで名前変更 / 右クリックで操作';
-    th.addEventListener('dblclick', () => {
-      if (f.kind === 'target') return;
-      editHeader(th, 'row', ri, f.name);
-    });
+    th.addEventListener('dblclick', () => editHeader(th, 'row', ri, f.name));
     th.addEventListener('mousedown', (e) => { if (e.button === 0) selectRow(ri, e.shiftKey); });
     th.addEventListener('contextmenu', (e) => { e.preventDefault(); showCtxMenu(e, 'row', ri); });
     tr.appendChild(th);
@@ -310,23 +349,24 @@ function editHeader(th, type, idx, current) {
 }
 
 // ============ セル編集 ============
-function beginEdit(r, c) {
+function beginEdit(r, c, initial) {
   const info = cellInfo(r, c);
   const feat = featureRows()[r];
+  if (!feat) return;
   if (feat.kind === 'derived') {
-    toast('派生特徴量のセルは数式から自動計算されます (数式・派生特徴量画面で編集)', true);
+    toast('派生特徴量のセルは数式から自動計算されます(行見出し右クリック→数式設定で編集)', true);
     return;
   }
   const td = $(`#grid td[data-r="${r}"][data-c="${c}"]`);
-  if (!td) return;
+  if (!td || state.editing) return;
   state.editing = true;
   td.classList.add('editing');
   td.innerHTML = '';
   const input = document.createElement('input');
-  input.value = info && info.value !== null && !info.placeholder ? String(info.value) : '';
+  input.value = info && info.value !== null && !info.placeholder ? String(info.value) : (initial || '');
   td.appendChild(input);
   input.focus();
-  input.select();
+  input.setSelectionRange(input.value.length, input.value.length);
   input.addEventListener('keydown', async (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();
@@ -343,30 +383,32 @@ function beginEdit(r, c) {
     e.stopPropagation();
   });
   input.addEventListener('blur', () => { if (state.editing) commitEdit(); });
-  keyGuard = true;
 }
-
-let keyGuard = false;
 
 async function commitEdit(silent = false) {
   const input = $('#grid td input');
-  if (!input) { state.editing = false; keyGuard = false; return; }
+  state.editing = false;
+  if (!input) return;
   const td = input.closest('td');
+  if (!td) return;
   const r = Number(td.dataset.r), c = Number(td.dataset.c);
   const feat = featureRows()[r];
   const smp = sampleCols()[c];
+  if (!feat || !smp) { renderGrid(); return; }
   const raw = input.value.trim();
-  state.editing = false;
-  keyGuard = false;
   let value = raw === '' ? null : Number(raw);
   if (raw !== '' && !Number.isFinite(value)) {
-    toast(`'${raw}' は数値ではありません`, true);
+    toast(`'${raw}' は数値ではありません。入力は取り消されました`, true);
+    renderGrid();
+    return;
+  }
+  if (feat.kind === 'binary' && value !== null && value !== 0 && value !== 1) {
+    toast(`二値特徴量 '${feat.name}' の値は 0 または 1 です。入力は取り消されました`, true);
     renderGrid();
     return;
   }
   const r2 = await call('setCell', () => window.api.setCell({ featureId: feat.id, sampleId: smp.id, value }));
-  if (!r2.ok) renderGrid();
-  else if (silent) renderGrid();
+  if (!r2.ok || silent) renderGrid();
 }
 
 function moveCell(dr, dc) {
@@ -382,7 +424,7 @@ function moveCell(dr, dc) {
 
 // キーボード操作
 document.addEventListener('keydown', (e) => {
-  if (state.editing || keyGuard) return;
+  if (state.editing) return;
   const inGrid = $('#view-data').classList.contains('active');
   if (!inGrid) return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c') { copySelection(); e.preventDefault(); return; }
@@ -398,19 +440,10 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'ArrowRight') { moveCell(0, 1); e.preventDefault(); return; }
   if (e.key === 'Delete' || e.key === 'Backspace') { clearSelection(); e.preventDefault(); return; }
   if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && state.focus) {
+    e.preventDefault();
     beginEdit(state.focus.r, state.focus.c, e.key);
   }
 });
-
-// beginEdit に初期文字を入れる対応 (シグネチャ拡張)
-const _beginEdit = beginEdit;
-beginEdit = function (r, c, initial) {
-  _beginEdit(r, c);
-  if (initial) {
-    const input = $('#grid td input');
-    if (input) input.value = initial;
-  }
-};
 
 async function copySelection() {
   const sel = selectionRange();
@@ -579,14 +612,15 @@ function showCtxMenu(e, type, idx) {
   menu.innerHTML = '';
   const items = type === 'row'
     ? [
-        { label: '名前を変更', fn: () => { const th = $(`#grid th.row-head`); }, skip: true },
+        { label: '名前を変更', fn: () => renameFeatureFlow(idx) },
+        { label: '数式を設定', fn: () => setFormulaFlow(idx), guard: featureRows()[idx].kind !== 'derived' },
         { label: '上へ移動', fn: () => call('moveFeature', () => window.api.moveFeature({ id: featureRows()[idx].id, direction: -1 })), guard: idx <= 1 },
         { label: '下へ移動', fn: () => call('moveFeature', () => window.api.moveFeature({ id: featureRows()[idx].id, direction: 1 })), guard: idx === 0 || idx >= featureRows().length - 1 },
         { label: '解析対象 ON/OFF', fn: () => { const f = featureRows()[idx]; call('toggle', () => window.api.setFeatureConfig({ id: f.id, enabled: !f.enabled })); }, guard: idx === 0 },
         { label: '削除', fn: () => removeFeatureFlow(idx), danger: true, guard: idx === 0 },
       ]
     : [
-        { label: '名前を変更', skip: true },
+        { label: '名前を変更', fn: () => renameSampleFlow(idx) },
         { label: '左へ移動', fn: () => call('moveSample', () => window.api.moveSample({ id: sampleCols()[idx].id, direction: -1 })), guard: idx === 0 },
         { label: '右へ移動', fn: () => call('moveSample', () => window.api.moveSample({ id: sampleCols()[idx].id, direction: 1 })), guard: idx === sampleCols().length - 1 },
         { label: '削除', fn: () => removeSampleFlow(idx), danger: true, guard: sampleCols().length <= 1 },
@@ -607,6 +641,28 @@ function showCtxMenu(e, type, idx) {
   setTimeout(() => document.addEventListener('mousedown', close), 0);
 }
 
+async function renameFeatureFlow(idx) {
+  const f = featureRows()[idx];
+  const name = await promptBox(`'${f.name}' の新しい名前`, f.name);
+  if (name === null || name.trim() === '' || name === f.name) return;
+  await call('renameFeature', () => window.api.renameFeature({ id: f.id, name }));
+}
+
+async function renameSampleFlow(idx) {
+  const s = sampleCols()[idx];
+  const name = await promptBox(`'${s.name}' の新しい名前`, s.name);
+  if (name === null || name.trim() === '' || name === s.name) return;
+  await call('renameSample', () => window.api.renameSample({ id: s.id, name }));
+}
+
+async function setFormulaFlow(idx) {
+  const f = featureRows()[idx];
+  const formula = await promptBox(`派生特徴量 '${f.name}' の数式 (例: =Feature1*Feature2)`, f.formulaText || '');
+  if (formula === null || formula.trim() === '') return;
+  const r = await call('setFormula', () => window.api.setFormula({ id: f.id, formulaText: formula }));
+  if (r.ok) toast('数式を更新しました');
+}
+
 async function removeFeatureFlow(idx) {
   const f = featureRows()[idx];
   const ok = await confirmBox('特徴量の削除', `特徴量 '${f.name}' を削除しますか?\n(派生特徴量から参照されている場合は削除できません)`);
@@ -620,14 +676,11 @@ async function removeSampleFlow(idx) {
 }
 
 // ============ 特徴量設定 ============
-function renderFeaturePanel() {
-  const list = $('#feature-config-list');
-  if (!list || !state.snapshot) return;
-  list.innerHTML = '';
-  featureRows().forEach((f) => {
-    list.appendChild(featureCard(f, true));
-  });
-  renderFeaturesFull();
+function renderFeaturesFull() {
+  const el = $('#features-full');
+  if (!el || !state.snapshot) return;
+  el.innerHTML = '';
+  featureRows().forEach((f) => el.appendChild(featureCard(f, false)));
 }
 
 function featureCard(f, compact) {
@@ -638,6 +691,12 @@ function featureCard(f, compact) {
   const name = document.createElement('span');
   name.className = 'fname';
   name.textContent = f.name;
+  name.title = 'クリックで名前変更';
+  name.style.cursor = 'pointer';
+  name.addEventListener('click', async () => {
+    const idx = featureRows().indexOf(f);
+    await renameFeatureFlow(idx);
+  });
   card.appendChild(name);
 
   const kindB = document.createElement('span');
@@ -705,6 +764,26 @@ function featureCard(f, compact) {
       card.appendChild(kindSel);
     }
 
+    if (f.kind === 'derived') {
+      const fRow = document.createElement('div');
+      fRow.style.cssText = 'display:flex;gap:6px;width:100%;margin-top:4px;';
+      const fInput = document.createElement('input');
+      fInput.type = 'text';
+      fInput.value = f.formulaText || '';
+      fInput.placeholder = '=Feature1*Feature2';
+      fInput.setAttribute('list', 'feature-names');
+      fInput.style.flex = '1';
+      fInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') call('setFormula', () => window.api.setFormula({ id: f.id, formulaText: fInput.value }));
+      });
+      const fBtn = document.createElement('button');
+      fBtn.textContent = '数式適用';
+      fBtn.addEventListener('click', () => call('setFormula', () => window.api.setFormula({ id: f.id, formulaText: fInput.value })));
+      fRow.appendChild(fInput);
+      fRow.appendChild(fBtn);
+      card.appendChild(fRow);
+    }
+
     const del = document.createElement('button');
     del.textContent = '削除';
     del.className = 'danger';
@@ -725,26 +804,38 @@ function featureCard(f, compact) {
   return card;
 }
 
-function renderFeaturesFull() {
-  const el = $('#features-full');
-  if (!el || !state.snapshot) return;
-  el.innerHTML = '';
-  featureRows().forEach((f) => el.appendChild(featureCard(f, false)));
+function renderFeaturePanel() {
+  const list = $('#feature-config-list');
+  if (!list || !state.snapshot) return;
+  list.innerHTML = '';
+  featureRows().forEach((f) => {
+    list.appendChild(featureCard(f, true));
+  });
   const addRow = document.createElement('div');
   addRow.className = 'form-row';
   const b1 = document.createElement('button');
-  b1.textContent = '+ 連続値特徴量';
+  b1.textContent = '+ 連続値';
   b1.addEventListener('click', () => call('addFeature', () => window.api.addFeature({ kind: 'continuous' })));
   const b2 = document.createElement('button');
-  b2.textContent = '+ 二値特徴量';
+  b2.textContent = '+ 二値';
   b2.addEventListener('click', () => call('addFeature', () => window.api.addFeature({ kind: 'binary' })));
   const b3 = document.createElement('button');
-  b3.textContent = '+ サンプル追加 x5';
-  b3.addEventListener('click', () => call('addSample', () => window.api.addSample({ count: 5 })));
+  b3.textContent = '+ 派生(数式)';
+  b3.addEventListener('click', async () => {
+    const formula = await promptBox("派生特徴量の数式 (例: =Feature1*Feature2)");
+    if (formula === null || formula.trim() === '') return;
+    const name = await promptBox('項目名 (空欄で自動命名)', '');
+    await call('addDerived', () => window.api.addDerivedFeature({ name: name || undefined, formulaText: formula }));
+  });
+  const b4 = document.createElement('button');
+  b4.textContent = '+ サンプル';
+  b4.addEventListener('click', () => call('addSample', () => window.api.addSample({ count: 1 })));
   addRow.appendChild(b1);
   addRow.appendChild(b2);
   addRow.appendChild(b3);
-  el.appendChild(addRow);
+  addRow.appendChild(b4);
+  list.appendChild(addRow);
+  renderFeaturesFull();
 }
 
 // ============ 数式・派生特徴量 ============
