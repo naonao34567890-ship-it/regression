@@ -42,6 +42,12 @@ class AppService {
 
   _persist() {
     saveDataset(this.db, this.dataset);
+    const v = Number(this.db.getSetting('data_version') || 0) + 1;
+    this.db.setSetting('data_version', String(v));
+  }
+
+  _dataVersion() {
+    return Number(this.db.getSetting('data_version') || 0);
   }
 
   // ---- データ操作 ------------------------------------------------
@@ -54,6 +60,7 @@ class AppService {
     const d = this.dataset;
     const errors = d.collectErrors();
     return {
+      dataVersion: this._dataVersion(),
       targetId: d.targetId,
       features: d.features.map((f) => ({
         id: f.id, name: f.name, kind: f.kind, derivedBinary: !!f.derivedBinary,
@@ -258,6 +265,7 @@ class AppService {
   train(config) {
     const model = trainModel(this.dataset, config || {});
     if (!model.ok) return model;
+    model.dataVersion = this._dataVersion();
     const id = saveModel(this.db, model);
     return { ok: true, modelId: id, model };
   }

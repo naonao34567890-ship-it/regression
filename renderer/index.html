@@ -8,7 +8,7 @@
 </head>
 <body>
   <header id="topbar">
-    <div id="app-title">Regression Studio</div>
+    <div id="app-title">Regression Studio <span style="color:#9aa5b1;font-weight:400;font-size:11px" id="app-version">v1.2</span></div>
     <nav id="main-nav">
       <button class="nav-btn active" data-view="data">データ入力</button>
       <button class="nav-btn" data-view="features">特徴量設定</button>
@@ -153,6 +153,17 @@
       <div class="form-row">
         <button id="confirm-ok" class="primary">確認して実行</button>
         <button id="confirm-cancel">キャンセル</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="prompt-modal" class="modal hidden">
+    <div class="modal-body">
+      <h3 id="prompt-title"></h3>
+      <input id="prompt-input" type="text" />
+      <div class="form-row">
+        <button id="prompt-ok" class="primary">OK</button>
+        <button id="prompt-cancel">キャンセル</button>
       </div>
     </div>
   </div>
