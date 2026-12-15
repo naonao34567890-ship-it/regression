@@ -1066,7 +1066,7 @@ function renderResultsView() {
   const m = state.lastModel;
   body.innerHTML = '';
 
-  if (m.dataVersion !== undefined && state.snapshot && m.dataVersion !== state.snapshot.dataVersion) {
+  if (state.snapshot && (m.dataVersion === undefined || m.dataVersion !== state.snapshot.dataVersion)) {
     const stale = document.createElement('div');
     stale.className = 'warn-box';
     stale.innerHTML = '<strong>⚠ 学習後にデータが変更されています。</strong><br>表示中の結果は現在のデータに基づいていません。「回帰モデル設定」で再学習してください。';
@@ -1359,7 +1359,7 @@ async function renderPredictInputs() {
   $('#predict-model-info').textContent = `学習日時: ${new Date(m.createdAt).toLocaleString('ja-JP')} / 特徴量数: ${m.featureSnapshot.length} / R²=${fmt(m.metrics.r2)}`;
   const stale = document.getElementById('predict-stale-note');
   if (stale) stale.remove();
-  if (m.dataVersion !== undefined && state.snapshot && m.dataVersion !== state.snapshot.dataVersion) {
+  if (state.snapshot && (m.dataVersion === undefined || m.dataVersion !== state.snapshot.dataVersion)) {
     const warn = document.createElement('div');
     warn.className = 'warn-box';
     warn.id = 'predict-stale-note';
