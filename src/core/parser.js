@@ -64,11 +64,29 @@ function tokenize(src) {
       i = j;
       continue;
     }
-    if (/[A-Za-z_]/.test(ch)) {
+    if (ch === "'") {
+      let j = i + 1;
+      while (j < n && src[j] !== "'") j++;
+      if (j >= n) throw new FormulaError('SYNTAX', `閉じていない引用符 (位置 ${i})`, i);
+      tokens.push({ type: 'ident', value: src.slice(i + 1, j), pos: i });
+      i = j + 1;
+      continue;
+    }
+    if (/[\p{L}_]/u.test(ch)) {
       let j = i;
-      while (j < n && /[A-Za-z0-9_]/.test(src[j])) j++;
-      tokens.push({ type: 'ident', value: src.slice(i, j), pos: i });
-      i = j;
+      let end = i;
+      while (j < n) {
+        const c = src[j];
+        if (/[\p{L}\p{N}_]/u.test(c)) { j++; end = j; continue; }
+        if (c === ' ') {
+          let k = j;
+          while (k < n && src[k] === ' ') k++;
+          if (k < n && /[\p{L}\p{N}_]/u.test(src[k])) { j = k; continue; }
+        }
+        break;
+      }
+      tokens.push({ type: 'ident', value: src.slice(i, end), pos: i });
+      i = end;
       continue;
     }
     if ('+-*/^(),'.includes(ch)) {

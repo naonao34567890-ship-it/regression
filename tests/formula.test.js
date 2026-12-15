@@ -73,7 +73,7 @@ test('構文エラー', () => {
   assert.throws(() => parse('(1+2'), (e) => e.code === 'SYNTAX');
   assert.throws(() => parse('1 2'), (e) => e.code === 'SYNTAX');
   assert.throws(() => parse('FOO(1)'), (e) => e.code === 'UNKNOWN_FUNCTION');
-  assert.throws(() => parse('=DROP TABLE'), (e) => e.code === 'SYNTAX');
+  assert.throws(() => bind(parse('=DROP TABLE'), () => null), (e) => e.code === 'UNKNOWN_FEATURE');
 });
 
 test('未定義特徴量', () => {
@@ -89,4 +89,24 @@ test('参照IDの収集', () => {
 test('複合数式 (優先順位+関数+括弧)', () => {
   // (2 + 3) * EXP(0) - 1 = 4
   assert.strictEqual(evalWith(parse('=(2 + 3) * EXP(0) - 1'), {}), 4);
+});
+
+test('スペース入りの特徴量名を参照できる', () => {
+  const ast = bind(parse('=Feature 1*Feature 2^2'), (n) => ({ 'Feature 1': 'fa', 'Feature 2': 'fb' }[n]));
+  const refs = collectRefIds(ast);
+  assert.deepStrictEqual([...refs].sort(), ['fa', 'fb']);
+  assert.strictEqual(evalWith(parse('=Feature 1+2'), { 'Feature 1': 5 }), 7);
+  assert.strictEqual(evalWith(parse('=EXP(Feature 1)+1'), { 'Feature 1': 0 }), 2);
+});
+
+test('日本語の特徴量名を参照できる', () => {
+  const ast = bind(parse('=温度*濃度^2'), (n) => ({ 温度: 'it', 濃度: 'ic' }[n]));
+  assert.deepStrictEqual([...collectRefIds(ast)].sort(), ['ic', 'it']);
+  assert.strictEqual(evalWith(parse('=温度*2'), { 温度: 3 }), 6);
+});
+
+test('引用符付きの特徴量名を参照できる', () => {
+  const ast = bind(parse("='Reaction Time'/60"), (n) => ({ 'Reaction Time': 'ir' }[n]));
+  assert.strictEqual(ast.left.refId, 'ir');
+  assert.strictEqual(evalWith(parse("='Reaction Time'/60"), { 'Reaction Time': 120 }), 2);
 });

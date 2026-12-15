@@ -664,7 +664,7 @@ async function renameSampleFlow(idx) {
 
 async function setFormulaFlow(idx) {
   const f = featureRows()[idx];
-  const formula = await promptBox(`派生特徴量 '${f.name}' の数式 (例: =Feature1*Feature2)`, f.formulaText || '');
+  const formula = await promptBox(`派生特徴量 '${f.name}' の数式 (例: =Feature 1*Feature 2)`, f.formulaText || '');
   if (formula === null || formula.trim() === '') return;
   const r = await call('setFormula', () => window.api.setFormula({ id: f.id, formulaText: formula }));
   if (r.ok) toast('数式を更新しました');
@@ -780,7 +780,7 @@ function featureCard(f, compact) {
       const fInput = document.createElement('input');
       fInput.type = 'text';
       fInput.value = f.formulaText || '';
-      fInput.placeholder = '=Feature1*Feature2';
+      fInput.placeholder = '=Feature 1*Feature 2';
       fInput.setAttribute('list', 'feature-names');
       fInput.style.flex = '1';
       fInput.addEventListener('keydown', (e) => {
@@ -832,7 +832,7 @@ function renderFeaturePanel() {
   const b3 = document.createElement('button');
   b3.textContent = '+ 派生(数式)';
   b3.addEventListener('click', async () => {
-    const formula = await promptBox("派生特徴量の数式 (例: =Feature1*Feature2)");
+    const formula = await promptBox("派生特徴量の数式 (例: =Feature 1*Feature 2)");
     if (formula === null || formula.trim() === '') return;
     const name = await promptBox('項目名 (空欄で自動命名)', '');
     await call('addDerived', () => window.api.addDerivedFeature({ name: name || undefined, formulaText: formula }));
