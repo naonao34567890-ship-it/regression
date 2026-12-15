@@ -1066,6 +1066,13 @@ function renderResultsView() {
   const m = state.lastModel;
   body.innerHTML = '';
 
+  if (m.dataVersion !== undefined && state.snapshot && m.dataVersion !== state.snapshot.dataVersion) {
+    const stale = document.createElement('div');
+    stale.className = 'warn-box';
+    stale.innerHTML = '<strong>⚠ 学習後にデータが変更されています。</strong><br>表示中の結果は現在のデータに基づいていません。「回帰モデル設定」で再学習してください。';
+    body.appendChild(stale);
+  }
+
   const warnBox = document.createElement('div');
   if (m.warnings && m.warnings.length) {
     warnBox.className = 'warn-box';
@@ -1350,6 +1357,15 @@ async function renderPredictInputs() {
   if (!r.ok) return;
   const m = r;
   $('#predict-model-info').textContent = `学習日時: ${new Date(m.createdAt).toLocaleString('ja-JP')} / 特徴量数: ${m.featureSnapshot.length} / R²=${fmt(m.metrics.r2)}`;
+  const stale = document.getElementById('predict-stale-note');
+  if (stale) stale.remove();
+  if (m.dataVersion !== undefined && state.snapshot && m.dataVersion !== state.snapshot.dataVersion) {
+    const warn = document.createElement('div');
+    warn.className = 'warn-box';
+    warn.id = 'predict-stale-note';
+    warn.textContent = '⚠ このモデルは現在のデータより前の状態で学習されています。データ変更後の予測は外挿的になるため、再学習を推奨します。';
+    $('#predict-inputs').before(warn);
+  }
   const box = $('#predict-inputs');
   box.innerHTML = '';
   const base = m.featureSnapshot.filter((f) => f.kind !== 'derived');
