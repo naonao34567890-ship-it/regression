@@ -1,0 +1,16 @@
+{
+  "name": "regression-studio",
+  "version": "1.0.0",
+  "description": "汎用特徴量設計・数式演算・多項式回帰・結果予測統合アプリケーション (Electron + SQLite)",
+  "main": "main.js",
+  "productName": "Regression Studio",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test tests/"
+  },
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^33.0.0"
+  }
+}
