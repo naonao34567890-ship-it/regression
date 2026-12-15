@@ -19,6 +19,12 @@ Electron (Windows優先) + 内蔵SQLite (`node:sqlite`) + 依存ゼロの数式�
 ## 起動方法 (Windows)
 
 ```bat
+start.bat
+```
+
+または:
+
+```bat
 npm install
 npm start
 ```

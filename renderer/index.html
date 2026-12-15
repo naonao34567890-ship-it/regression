@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'" />
+  <title>Regression Studio</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header id="topbar">
+    <div id="app-title">Regression Studio</div>
+    <nav id="main-nav">
+      <button class="nav-btn active" data-view="data">データ入力</button>
+      <button class="nav-btn" data-view="features">特徴量設定</button>
+      <button class="nav-btn" data-view="formula">数式・派生特徴量</button>
+      <button class="nav-btn" data-view="model">回帰モデル設定</button>
+      <button class="nav-btn" data-view="results">学習結果</button>
+      <button class="nav-btn" data-view="predict">新規予測</button>
+      <button class="nav-btn" data-view="backup">保存・バックアップ</button>
+    </nav>
+    <div id="status-area">
+      <span id="calc-status" class="status-chip">待機</span>
+      <span id="error-chip" class="status-chip err hidden" title="エラー詳細は数式・派生特徴量画面を確認">⚠ エラー</span>
+      <span id="save-status" class="status-chip">—</span>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- データ入力 -->
+    <section id="view-data" class="view active">
+      <div id="grid-toolbar">
+        <button id="btn-add-sample">+ サンプル (列)</button>
+        <button id="btn-add-feature">+ 特徴量</button>
+        <button id="btn-add-derived">+ 派生特徴量 (数式)</button>
+        <span class="sep"></span>
+        <button id="btn-del-row" title="選択行(特徴量)を削除">− 選択行削除</button>
+        <button id="btn-del-col" title="選択列(サンプル)を削除">− 選択列削除</button>
+        <span class="sep"></span>
+        <button id="btn-import-csv">CSVインポート</button>
+        <button id="btn-import-xlsx">Excelインポート</button>
+        <button id="btn-export-csv">CSVエクスポート</button>
+        <button id="btn-export-xlsx">Excelエクスポート</button>
+        <span class="hint">Enter確定 / Tab移動 / 矢印移動 / Ctrl+C・Ctrl+V / Delete消去 / ヘッダダブルクリックで名前変更 / 選択範囲右下ハンドルでオートフィル</span>
+      </div>
+      <div id="grid-body">
+        <div id="grid-scroll"><table id="grid"></table><div id="ctx-menu" class="hidden"></div></div>
+        <aside id="feature-panel">
+          <h3>特徴量設定</h3>
+          <div id="feature-config-list"></div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- 特徴量設定 -->
+    <section id="view-features" class="view">
+      <h2>特徴量設定</h2>
+      <div id="features-full"></div>
+    </section>
+
+    <!-- 数式・派生特徴量 -->
+    <section id="view-formula" class="view">
+      <h2>数式・派生特徴量</h2>
+      <p class="note">参照は特徴量名で行います (内部では内部IDで管理され、名前変更でも参照は壊れません)。三角関数の角度単位はラジアンです。使用可能関数: EXP LOG LOG10 LN SQRT ABS SIN COS TAN MIN MAX ROUND POWER</p>
+      <div id="formula-list"></div>
+      <div class="form-row">
+        <input id="new-derived-name" type="text" placeholder="項目名 (例: XY)" />
+        <input id="new-derived-formula" type="text" placeholder="=Feature1*Feature2" list="feature-names" />
+        <datalist id="feature-names"></datalist>
+        <button id="btn-create-derived">派生特徴量を追加</button>
+      </div>
+      <div id="formula-errors"></div>
+    </section>
+
+    <!-- 回帰モデル設定 -->
+    <section id="view-model" class="view">
+      <h2>回帰モデル設定</h2>
+      <div class="card">
+        <p>加法モデル: <code>y = β0 + Σ f_i(x_i)</code>。交互作用項は自動生成されません (数式で派生特徴量として明示的に作成してください)。</p>
+        <div class="form-row">
+          <label>Ridge λ (0で通常の最小二乗法): <input id="ridge-lambda" type="number" value="0" min="0" step="0.0001" /></label>
+          <label>交差検証:
+            <select id="cv-folds">
+              <option value="auto">自動 (5-fold, 10サンプル以上)</option>
+              <option value="5">5-fold</option>
+              <option value="10">10-fold</option>
+              <option value="0">なし</option>
+            </select>
+          </label>
+        </div>
+        <div id="model-summary"></div>
+        <button id="btn-train" class="primary">学習を実行</button>
+        <span id="train-status"></span>
+      </div>
+      <div class="card"><h3>学習に使用される項 (プレビュー)</h3><div id="design-preview"></div></div>
+    </section>
+
+    <!-- 学習結果 -->
+    <section id="view-results" class="view">
+      <h2>学習結果</h2>
+      <div id="results-body"><p class="note">まだ学習を実行していません。「回帰モデル設定」で学習を実行してください。</p></div>
+    </section>
+
+    <!-- 予測 -->
+    <section id="view-predict" class="view">
+      <h2>新規データ予測</h2>
+      <div class="form-row">
+        <label>モデル:
+          <select id="predict-model"></select>
+        </label>
+        <span id="predict-model-info"></span>
+      </div>
+      <div id="predict-inputs"></div>
+      <button id="btn-predict" class="primary">予測を実行</button>
+      <div id="predict-result"></div>
+    </section>
+
+    <!-- 保存・バックアップ -->
+    <section id="view-backup" class="view">
+      <h2>保存・バックアップ</h2>
+      <div class="card">
+        <h3>エクスポート</h3>
+        <div class="form-row">
+          <button id="btn-bk-export-json">JSON完全エクスポート</button>
+          <button id="btn-bk-export-csv">CSVエクスポート</button>
+          <button id="btn-bk-export-xlsx">Excelエクスポート</button>
+        </div>
+      </div>
+      <div class="card">
+        <h3>インポート / 復元</h3>
+        <p class="note">インポートは既存データを無条件に上書きしません。復元前に整合性検証と確認画面が表示されます。</p>
+        <div class="form-row">
+          <button id="btn-bk-import-json">JSONインポート (検証→確認)</button>
+        </div>
+      </div>
+      <div class="card">
+        <h3>バックアップ</h3>
+        <div class="form-row">
+          <button id="btn-bk-create">今すぐバックアップ作成</button>
+          <button id="btn-bk-refresh">一覧更新</button>
+          <button id="btn-bk-integrity">データベース整合性検証</button>
+        </div>
+        <div id="bk-integrity-result"></div>
+        <table id="bk-table"><thead><tr><th>ファイル</th><th>サイズ</th><th>作成日時</th><th>操作</th></tr></thead><tbody></tbody></table>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="hidden"></div>
+  <div id="confirm-modal" class="modal hidden">
+    <div class="modal-body">
+      <h3 id="confirm-title"></h3>
+      <p id="confirm-text"></p>
+      <div class="form-row">
+        <button id="confirm-ok" class="primary">確認して実行</button>
+        <button id="confirm-cancel">キャンセル</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
